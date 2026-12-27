@@ -164,10 +164,9 @@ fun TanjuAutoApp() {
     var activeRadio by remember { mutableStateOf(RadioStations.first()) }
     var isRadioPlaying by remember { mutableStateOf(false) }
 
-    var selectedMusicService by remember { mutableStateOf("ytmusic") } // "spotify" veya "ytmusic"
+    var selectedMusicService by remember { mutableStateOf("ytmusic") }
     var webUrl by remember { mutableStateOf("https://www.google.com") }
 
-    // Konum / GPS Hız Durumu
     var currentSpeed by remember { mutableIntStateOf(0) }
     var hasLocationPermission by remember {
         mutableStateOf(
@@ -178,7 +177,6 @@ fun TanjuAutoApp() {
         )
     }
 
-    // Yerel Medya İzni
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
     } else {
@@ -222,7 +220,6 @@ fun TanjuAutoApp() {
         }
     }
 
-    // Canlı GPS hız takibi
     DisposableEffect(hasLocationPermission) {
         val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val listener = object : LocationListener {
@@ -243,7 +240,6 @@ fun TanjuAutoApp() {
         }
     }
 
-    // Saat ve medya çalar ilerleme takibi
     LaunchedEffect(Unit) {
         while (true) {
             currentTime = getClockString()
@@ -323,7 +319,6 @@ fun TanjuAutoApp() {
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // Sabit Sol Menü: 1 Ana Sayfa, 2 Radyo, 3 Müzik, 4 TV, 5 YouTube
             SidebarNav(
                 activeTab = activeTab,
                 onSelect = { tab ->
@@ -337,7 +332,6 @@ fun TanjuAutoApp() {
 
             Spacer(modifier = Modifier.width(12.dp))
 
-            // Sağ İçerik Paneli
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -476,7 +470,6 @@ private fun SidebarNav(
     onSelect: (NavTab) -> Unit,
     onMicClick: () -> Unit
 ) {
-    // İstenen sıra: 1 Ana Sayfa, 2 Radyo, 3 Müzik, 4 TV Kanalları, 5 YouTube
     val entries = listOf(
         NavTab.HOME to Icons.Filled.Home,
         NavTab.RADIO to Icons.Filled.GraphicEq,
@@ -690,7 +683,6 @@ private fun TvInAppScreen(
     onSelectChannel: (TvChannel) -> Unit
 ) {
     Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Sol taraf: Liste şeklinde TV kanalları
         Column(
             modifier = Modifier
                 .width(175.dp)
@@ -747,7 +739,6 @@ private fun TvInAppScreen(
             }
         }
 
-        // Sağ taraf: Uygulama içi canlı yayın oynatıcı
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -772,7 +763,6 @@ private fun MusicInAppScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // Spotify ve YouTube Music seçim seçenekleri
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1358,4 +1348,80 @@ private fun SpeedGauge(speed: Int, modifier: Modifier = Modifier) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(speed.toString(), color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-            Text("km/h", color = Bronze, fontSize = 12.
+            Text("km/h", color = Bronze, fontSize = 12.sp)
+        }
+    }
+}
+
+@SuppressLint("MissingPermission")
+private fun startGpsUpdates(locationManager: LocationManager, listener: LocationListener) {
+    try {
+        if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener)
+        }
+        if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1500L, 0f, listener)
+        }
+    } catch (_: Exception) {
+    }
+}
+
+private fun loadLocalAudio(context: Context): List<LocalAudio> {
+    val result = mutableListOf<LocalAudio>()
+    val projection = arrayOf(
+        MediaStore.Audio.Media._ID,
+        MediaStore.Audio.Media.TITLE,
+        MediaStore.Audio.Media.ARTIST,
+        MediaStore.Audio.Media.DURATION
+    )
+    try {
+        context.contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            null,
+            "${MediaStore.Audio.Media.DATE_ADDED} DESC"
+        )?.use { cursor ->
+            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idCol)
+                val uri = Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id.toString())
+                result.add(
+                    LocalAudio(
+                        id = id,
+                        title = cursor.getString(titleCol) ?: "İsimsiz",
+                        artist = cursor.getString(artistCol) ?: "Telefondaki müzik",
+                        durationMs = cursor.getLong(durCol),
+                        uri = uri
+                    )
+                )
+            }
+        }
+    } catch (_: Exception) {
+    }
+    return result
+}
+
+private fun openVoiceCommand(context: Context) {
+    try {
+        val intent = Intent(RecognizerIntent.ACTION_WEB_SEARCH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(intent)
+    } catch (_: Exception) {
+        Toast.makeText(context, "Sesli komut açılamadı", Toast.LENGTH_SHORT).show()
+    }
+}
+
+private fun formatMs(ms: Long): String {
+    val totalSec = (ms / 1000).coerceAtLeast(0)
+    return String.format(Locale.getDefault(), "%d:%02d", totalSec / 60, totalSec % 60)
+}
+
+private fun getClockString(): String {
+    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+}
