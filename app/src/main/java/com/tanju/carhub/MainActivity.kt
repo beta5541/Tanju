@@ -1,461 +1,162 @@
-package com.tanju.carhub
+package com.mola.plus
 
-import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
-import android.media.AudioAttributes
-import android.media.MediaPlayer
-import android.net.Uri
-import android.os.Build
+import android.content.SharedPreferences
 import android.os.Bundle
-import android.provider.MediaStore
-import android.speech.RecognizerIntent
-import android.webkit.WebChromeClient
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import kotlinx.coroutines.delay
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
 
-private val BgDark = Color(0xFF0E0B09)
-private val SurfaceCard = Color(0xFF1E1916)
-private val SurfaceSoft = Color(0xFF28211C)
-private val Bronze = Color(0xFFD7B192)
-private val BronzeSoft = Color(0xFF5A4535)
-private val TextPrimary = Color(0xFFF6EFE9)
-private val TextMuted = Color(0xFF9C8F85)
+// Uygulamanın tüm kişiselleştirme ayarlarını tutan veri modeli
+data class MolaSettings(
+    // Android Auto & Başlangıç
+    val autoOpenOnCarConnect: Boolean = true,
+    
+    // Sürüş Güvenliği (Tamamen kapalı/serbest bırakıldı)
+    val allowVideoWhileDriving: Boolean = true,
+    
+    // Ana Sayfa Düzeni (Mini oynatıcı, Kadran, Rüzgar, Çalanlar, Yağmurlu cam, Harita, Boş)
+    val homeLayout: String = "Harita",
+    val speedOffsetKmh: Int = 0, // Arabanın göstergesine uydurma (+ / -)
+    
+    // Ekran ve Boyutlar (Araba ve Telefon birbirinden tamamen bağımsız)
+    val carSidebarScale: Int = 100,
+    val carControlsScale: Int = 100,
+    val phoneSidebarScale: Int = 100,
+    val phoneControlsScale: Int = 100,
+    
+    // Tema & Renkler
+    val accentColorHex: Int = Color(0xFFD4A373).toArgb(), // Varsayılan bakır tonu
+    val brightness: Float = 1.0f,
+    
+    // TV Listeleri
+    val showPresetChannels: Boolean = true,
+    val showEpg: Boolean = true,
+    
+    // Asistan ve Direksiyon
+    val voiceGreeting: Boolean = true,
+    val voiceAnswer: Boolean = true,
+    val steeringAction: String = "Önceki",
+    val steeringPressCount: Int = 2, // 1 veya 2 kez bas
+    
+    // Yolculuk (Almanca anlatıcı, ezan vakti ve mil kaldırıldı)
+    val journeyNarrator: Boolean = false,
+    val journeyMemory: Boolean = true,
+    val welcomeWeather: Boolean = true,
+    val drivingAlerts: Boolean = true,
+    val speedAlertLimit: Int = 110 // 110, 130, 150 km/s
+)
 
-private const val PREFS_NAME = "tanju_auto_prefs"
-private const val KEY_LAST_TV_NAME = "last_tv_name"
-private const val KEY_LAST_TV_URL = "last_tv_url"
-private const val KEY_FAV_RADIOS = "fav_radios"
+// Ayarları cihazda saklayan ve sıfırlama/yedekleme işlemlerini yöneten sınıf
+class SettingsManager(context: Context) {
+    private val prefs: SharedPreferences = context.getSharedPreferences("mola_plus_prefs", Context.MODE_PRIVATE)
 
-enum class NavTab {
-    HOME, RADIO, MUSIC, TV, YOUTUBE, MEDIA, WEB, SETTINGS
+    fun loadSettings(): MolaSettings {
+        return MolaSettings(
+            autoOpenOnCarConnect = prefs.getBoolean("auto_open", true),
+            allowVideoWhileDriving = true, // İsteğin üzerine her zaman açık/serbest
+            homeLayout = prefs.getString("home_layout", "Harita") ?: "Harita",
+            speedOffsetKmh = prefs.getInt("speed_offset", 0),
+            carSidebarScale = prefs.getInt("car_sidebar", 100),
+            carControlsScale = prefs.getInt("car_controls", 100),
+            phoneSidebarScale = prefs.getInt("phone_sidebar", 100),
+            phoneControlsScale = prefs.getInt("phone_controls", 100),
+            accentColorHex = prefs.getInt("accent_color", Color(0xFFD4A373).toArgb()),
+            brightness = prefs.getFloat("brightness", 1.0f),
+            showPresetChannels = prefs.getBoolean("preset_channels", true),
+            showEpg = prefs.getBoolean("show_epg", true),
+            voiceGreeting = prefs.getBoolean("voice_greeting", true),
+            voiceAnswer = prefs.getBoolean("voice_answer", true),
+            steeringAction = prefs.getString("steering_action", "Önceki") ?: "Önceki",
+            steeringPressCount = prefs.getInt("steering_press", 2),
+            journeyNarrator = prefs.getBoolean("journey_narrator", false),
+            journeyMemory = prefs.getBoolean("journey_memory", true),
+            welcomeWeather = prefs.getBoolean("welcome_weather", true),
+            drivingAlerts = prefs.getBoolean("driving_alerts", true),
+            speedAlertLimit = prefs.getInt("speed_limit", 110)
+        )
+    }
+
+    fun saveSettings(s: MolaSettings) {
+        prefs.edit().apply {
+            putBoolean("auto_open", s.autoOpenOnCarConnect)
+            putString("home_layout", s.homeLayout)
+            putInt("speed_offset", s.speedOffsetKmh)
+            putInt("car_sidebar", s.carSidebarScale)
+            putInt("car_controls", s.carControlsScale)
+            putInt("phone_sidebar", s.phoneSidebarScale)
+            putInt("phone_controls", s.phoneControlsScale)
+            putInt("accent_color", s.accentColorHex)
+            putFloat("brightness", s.brightness)
+            putBoolean("preset_channels", s.showPresetChannels)
+            putBoolean("show_epg", s.showEpg)
+            putBoolean("voice_greeting", s.voiceGreeting)
+            putBoolean("voice_answer", s.voiceAnswer)
+            putString("steering_action", s.steeringAction)
+            putInt("steering_press", s.steeringPressCount)
+            putBoolean("journey_narrator", s.journeyNarrator)
+            putBoolean("journey_memory", s.journeyMemory)
+            putBoolean("welcome_weather", s.welcomeWeather)
+            putBoolean("driving_alerts", s.drivingAlerts)
+            putInt("speed_limit", s.speedAlertLimit)
+            apply()
+        }
+    }
+
+    // "Beni unut" - Her şeyi en başa döndürür
+    fun resetAll(): MolaSettings {
+        prefs.edit().clear().apply()
+        return MolaSettings()
+    }
 }
-
-data class TvChannel(val name: String, val category: String, val url: String)
-data class RadioStation(val id: String, val name: String, val subtitle: String, val webUrl: String)
-data class LocalAudio(val id: Long, val title: String, val artist: String, val durationMs: Long, val uri: Uri)
-data class HomeCardItem(val tab: NavTab, val category: String, val title: String, val icon: ImageVector)
-
-private val TvChannels = listOf(
-    TvChannel("TRT 1", "Ulusal", "https://www.trtizle.com/canli/tv/trt-1"),
-    TvChannel("Kanal D", "Ulusal", "https://www.kanald.com.tr/canli-yayin"),
-    TvChannel("ATV", "Ulusal", "https://www.atv.com.tr/canli-yayin"),
-    TvChannel("Show TV", "Ulusal", "https://www.showtv.com.tr/canli-yayin"),
-    TvChannel("Star TV", "Ulusal", "https://www.startv.com.tr/canli-yayin"),
-    TvChannel("NOW", "Ulusal", "https://www.nowtv.com.tr/canli-yayin"),
-    TvChannel("TV8", "Ulusal", "https://www.tv8.com.tr/canli-yayin"),
-    TvChannel("TRT Haber", "Haber", "https://www.trtizle.com/canli/tv/trt-haber"),
-    TvChannel("NTV", "Haber", "https://www.ntv.com.tr/canli-yayin/ntv"),
-    TvChannel("Habertürk", "Haber", "https://www.haberturk.com/canliyayin"),
-    TvChannel("CNN Türk", "Haber", "https://www.cnnturk.com/canli-yayin"),
-    TvChannel("A Haber", "Haber", "https://www.ahaber.com.tr/webtv/canli-yayin")
-)
-
-private val RadioStations = listOf(
-    RadioStation("r1", "Radyo-1", "TRT Radyo", "https://www.trt.net.tr/radyo/radyo-1"),
-    RadioStation("r2", "TRT FM", "TRT Radyo", "https://www.trt.net.tr/radyo/trt-fm"),
-    RadioStation("r3", "TRT Radyo 3", "TRT Radyo", "https://www.trt.net.tr/radyo/radyo-3"),
-    RadioStation("r4", "TRT Nağme", "TRT Radyo", "https://www.trt.net.tr/radyo/trt-nagme"),
-    RadioStation("r5", "TRT Türkü", "TRT Radyo", "https://www.trt.net.tr/radyo/trt-turku"),
-    RadioStation("r6", "Kral Pop", "Pop", "https://www.kralmuzik.com.tr/radyo/kral-pop"),
-    RadioStation("r7", "Kral FM", "Arabesk / Fantezi", "https://www.kralmuzik.com.tr/radyo/kral-fm"),
-    RadioStation("r8", "PowerTürk", "Pop", "https://www.powerapp.com.tr/powerturk"),
-    RadioStation("r9", "Süper FM", "Türkçe Pop", "https://karnaval.com/radyolar/superfm"),
-    RadioStation("r10", "Metro FM", "Yabancı Pop", "https://karnaval.com/radyolar/metrofm"),
-    RadioStation("r11", "JoyTürk", "Türkçe Slow", "https://karnaval.com/radyolar/joyturk")
-)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            hide(WindowInsetsCompat.Type.systemBars())
-            systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        }
-
         setContent {
-            TanjuAutoApp()
-        }
-    }
-}
+            val context = LocalContext.current
+            val settingsManager = remember { SettingsManager(context) }
+            var settings by remember { mutableStateOf(settingsManager.loadSettings()) }
+            val accentColor = Color(settings.accentColorHex)
 
-@Composable
-fun TanjuAutoApp() {
-    val context = LocalContext.current
-    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
-
-    var activeTab by remember { mutableStateOf(NavTab.HOME) }
-    var currentTime by remember { mutableStateOf(getClockString()) }
-
-    var lastTvName by remember {
-        mutableStateOf(prefs.getString(KEY_LAST_TV_NAME, "Canlı TV") ?: "Canlı TV")
-    }
-    var lastTvUrl by remember {
-        mutableStateOf(prefs.getString(KEY_LAST_TV_URL, TvChannels.first().url) ?: TvChannels.first().url)
-    }
-    var favRadios by remember {
-        mutableStateOf(prefs.getStringSet(KEY_FAV_RADIOS, emptySet())?.toSet() ?: emptySet())
-    }
-    var activeRadio by remember { mutableStateOf(RadioStations.first()) }
-    var isRadioPlaying by remember { mutableStateOf(false) }
-
-    var selectedMusicService by remember { mutableStateOf("ytmusic") }
-    var webUrl by remember { mutableStateOf("https://www.google.com") }
-
-    var currentSpeed by remember { mutableIntStateOf(0) }
-    var hasLocationPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-        )
-    }
-
-    val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        Manifest.permission.READ_MEDIA_AUDIO
-    } else {
-        Manifest.permission.READ_EXTERNAL_STORAGE
-    }
-    var hasAudioPermission by remember {
-        mutableStateOf(
-            ContextCompat.checkSelfPermission(context, audioPermission) == PackageManager.PERMISSION_GRANTED
-        )
-    }
-
-    var localTracks by remember { mutableStateOf<List<LocalAudio>>(emptyList()) }
-    var activeTrack by remember { mutableStateOf<LocalAudio?>(null) }
-    var isTrackPlaying by remember { mutableStateOf(false) }
-    var trackPositionMs by remember { mutableIntStateOf(0) }
-    var trackDurationMs by remember { mutableIntStateOf(0) }
-
-    val mediaPlayer = remember { MediaPlayer() }
-
-    val locationLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted -> hasLocationPermission = granted }
-
-    val audioLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        hasAudioPermission = granted
-        if (granted) {
-            localTracks = loadLocalAudio(context)
-            if (activeTrack == null) activeTrack = localTracks.firstOrNull()
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        if (!hasLocationPermission) {
-            locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-        }
-        if (hasAudioPermission) {
-            localTracks = loadLocalAudio(context)
-            activeTrack = localTracks.firstOrNull()
-        }
-    }
-
-    DisposableEffect(hasLocationPermission) {
-        val locationManager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val listener = object : LocationListener {
-            override fun onLocationChanged(location: Location) {
-                currentSpeed = if (location.hasSpeed()) {
-                    (location.speed * 3.6f).roundToInt().coerceIn(0, 240)
-                } else 0
-            }
-        }
-        if (hasLocationPermission) {
-            startGpsUpdates(locationManager, listener)
-        }
-        onDispose {
-            try {
-                locationManager.removeUpdates(listener)
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            currentTime = getClockString()
-            if (isTrackPlaying) {
-                try {
-                    trackPositionMs = mediaPlayer.currentPosition
-                    trackDurationMs = mediaPlayer.duration.coerceAtLeast(0)
-                } catch (_: Exception) {
-                }
-            }
-            delay(1_000L)
-        }
-    }
-
-    DisposableEffect(Unit) {
-        onDispose {
-            try {
-                mediaPlayer.release()
-            } catch (_: Exception) {
-            }
-        }
-    }
-
-    fun playLocalTrack(track: LocalAudio) {
-        try {
-            mediaPlayer.reset()
-            mediaPlayer.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .build()
-            )
-            mediaPlayer.setDataSource(context, track.uri)
-            mediaPlayer.prepare()
-            mediaPlayer.start()
-            activeTrack = track
-            trackDurationMs = mediaPlayer.duration.coerceAtLeast(0)
-            trackPositionMs = 0
-            isTrackPlaying = true
-            isRadioPlaying = false
-            mediaPlayer.setOnCompletionListener { isTrackPlaying = false }
-        } catch (_: Exception) {
-            Toast.makeText(context, "Ses dosyası oynatılamadı", Toast.LENGTH_SHORT).show()
-        }
-    }
-
-    fun toggleTrackPlayback() {
-        val current = activeTrack ?: return
-        if (isTrackPlaying) {
-            try {
-                mediaPlayer.pause()
-                isTrackPlaying = false
-            } catch (_: Exception) {
-            }
-        } else {
-            if (trackPositionMs > 0) {
-                try {
-                    mediaPlayer.start()
-                    isTrackPlaying = true
-                } catch (_: Exception) {
-                    playLocalTrack(current)
-                }
-            } else {
-                playLocalTrack(current)
-            }
-        }
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Color(0xFF0B0907), Color(0xFF18130F), Color(0xFF0B0907))
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = accentColor,
+                    background = Color(0xFF120F0E),
+                    surface = Color(0xFF1E1A18),
+                    onPrimary = Color.Black,
+                    onBackground = Color.White,
+                    onSurface = Color.White
                 )
-            )
-            .padding(horizontal = 10.dp, vertical = 8.dp)
-    ) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            SidebarNav(
-                activeTab = activeTab,
-                onSelect = { tab ->
-                    activeTab = tab
-                    if (tab == NavTab.MEDIA && !hasAudioPermission) {
-                        audioLauncher.launch(audioPermission)
-                    }
-                },
-                onMicClick = { openVoiceCommand(context) }
-            )
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
             ) {
-                when (activeTab) {
-                    NavTab.HOME -> HomeDashboard(
-                        lastTvName = lastTvName,
-                        currentTime = currentTime,
-                        speed = currentSpeed,
-                        isPlaying = isTrackPlaying || isRadioPlaying,
-                        onOpenTab = { tab ->
-                            activeTab = tab
-                            if (tab == NavTab.MEDIA && !hasAudioPermission) {
-                                audioLauncher.launch(audioPermission)
-                            }
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    // 2. Parçada buraya ana uygulama arayüzü çağrılacak
+                    MolaPlusApp(
+                        settings = settings,
+                        onSettingsChange = { newSettings ->
+                            settings = newSettings
+                            settingsManager.saveSettings(newSettings)
                         },
-                        onTogglePlay = {
-                            if (activeTrack != null) {
-                                toggleTrackPlayback()
-                            } else {
-                                activeTab = NavTab.TV
-                            }
-                        }
-                    )
-
-                    NavTab.RADIO -> RadioInAppScreen(
-                        stations = RadioStations,
-                        activeStation = activeRadio,
-                        isPlaying = isRadioPlaying,
-                        favorites = favRadios,
-                        onSelectStation = { st ->
-                            activeRadio = st
-                            isRadioPlaying = true
-                            if (isTrackPlaying) {
-                                try {
-                                    mediaPlayer.pause()
-                                    isTrackPlaying = false
-                                } catch (_: Exception) {
-                                }
-                            }
-                        },
-                        onTogglePlay = { isRadioPlaying = !isRadioPlaying },
-                        onToggleFav = { id ->
-                            val updated = if (favRadios.contains(id)) favRadios - id else favRadios + id
-                            favRadios = updated
-                            prefs.edit().putStringSet(KEY_FAV_RADIOS, updated).apply()
-                        }
-                    )
-
-                    NavTab.MUSIC -> MusicInAppScreen(
-                        selectedService = selectedMusicService,
-                        onSelectService = { service -> selectedMusicService = service }
-                    )
-
-                    NavTab.TV -> TvInAppScreen(
-                        selectedChannelName = lastTvName,
-                        currentUrl = lastTvUrl,
-                        onSelectChannel = { ch ->
-                            lastTvName = ch.name
-                            lastTvUrl = ch.url
-                            prefs.edit()
-                                .putString(KEY_LAST_TV_NAME, ch.name)
-                                .putString(KEY_LAST_TV_URL, ch.url)
-                                .apply()
-                        }
-                    )
-
-                    NavTab.YOUTUBE -> EmbeddedWebScreen(
-                        title = "YouTube",
-                        url = "https://m.youtube.com",
-                        showUrlBar = false
-                    )
-
-                    NavTab.MEDIA -> MediaInAppScreen(
-                        hasPermission = hasAudioPermission,
-                        tracks = localTracks,
-                        activeTrack = activeTrack,
-                        isPlaying = isTrackPlaying,
-                        positionMs = trackPositionMs,
-                        durationMs = trackDurationMs,
-                        onRequestPermission = { audioLauncher.launch(audioPermission) },
-                        onSelectTrack = { playLocalTrack(it) },
-                        onTogglePlay = { toggleTrackPlayback() },
-                        onPrev = {
-                            val idx = localTracks.indexOfFirst { it.id == activeTrack?.id }
-                            if (idx > 0) playLocalTrack(localTracks[idx - 1])
-                        },
-                        onNext = {
-                            val idx = localTracks.indexOfFirst { it.id == activeTrack?.id }
-                            if (idx >= 0 && idx < localTracks.lastIndex) playLocalTrack(localTracks[idx + 1])
-                        },
-                        onSeek = { ms ->
-                            try {
-                                mediaPlayer.seekTo(ms)
-                                trackPositionMs = ms
-                            } catch (_: Exception) {
-                            }
-                        }
-                    )
-
-                    NavTab.WEB -> EmbeddedWebScreen(
-                        title = "Web Tarayıcı",
-                        url = webUrl,
-                        showUrlBar = true
-                    )
-
-                    NavTab.SETTINGS -> SettingsInAppScreen(
-                        hasLocationPermission = hasLocationPermission,
-                        hasAudioPermission = hasAudioPermission,
-                        lastTvName = lastTvName,
-                        favCount = favRadios.size,
-                        onRequestLocation = { locationLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION) },
-                        onRequestAudio = { audioLauncher.launch(audioPermission) },
-                        onResetTv = {
-                            lastTvName = "Canlı TV"
-                            lastTvUrl = TvChannels.first().url
-                            prefs.edit().remove(KEY_LAST_TV_NAME).remove(KEY_LAST_TV_URL).apply()
-                            Toast.makeText(context, "Son TV kanalı sıfırlandı", Toast.LENGTH_SHORT).show()
-                        },
-                        onResetFavs = {
-                            favRadios = emptySet()
-                            prefs.edit().remove(KEY_FAV_RADIOS).apply()
-                            Toast.makeText(context, "Radyo favorileri temizlendi", Toast.LENGTH_SHORT).show()
+                        onResetAll = {
+                            settings = settingsManager.resetAll()
                         }
                     )
                 }
@@ -463,684 +164,104 @@ fun TanjuAutoApp() {
         }
     }
 }
+// ================= 2. PARÇA: ARAYÜZ, SOL MENÜ VE AYARLAR =================
 
 @Composable
-private fun SidebarNav(
-    activeTab: NavTab,
-    onSelect: (NavTab) -> Unit,
-    onMicClick: () -> Unit
+fun MolaPlusApp(
+    settings: MolaSettings,
+    onSettingsChange: (MolaSettings) -> Unit,
+    onResetAll: () -> Unit
 ) {
-    val entries = listOf(
-        NavTab.HOME to Icons.Filled.Home,
-        NavTab.RADIO to Icons.Filled.GraphicEq,
-        NavTab.MUSIC to Icons.Filled.MusicNote,
-        NavTab.TV to Icons.Filled.LiveTv,
-        NavTab.YOUTUBE to Icons.Filled.PlayArrow,
-        NavTab.MEDIA to Icons.Filled.PermMedia,
-        NavTab.WEB to Icons.Filled.Language,
-        NavTab.SETTINGS to Icons.Filled.Settings
-    )
+    var currentTab by remember { mutableStateOf("Web") }
+    var showSettings by remember { mutableStateOf(false) }
+    var settingsPage by remember { mutableStateOf("main") } // main, screen_size, color, tv_lists, assistant, examples, memory, journey, backup
 
-    Column(
-        modifier = Modifier
-            .width(50.dp)
-            .fillMaxHeight()
-            .clip(RoundedCornerShape(25.dp))
-            .background(Color(0xFF16120F))
-            .border(1.dp, Color(0xFF2B231D), RoundedCornerShape(25.dp))
-            .padding(vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
+    Row(modifier = Modifier.fillMaxSize().background(Color(0xFF120F0E))) {
+        // Sol Kenar Çubuğu (Ölçeklendirilebilir)
+        val sidebarWidth = (64 * (settings.phoneSidebarScale / 100f)).dp
         Column(
             modifier = Modifier
-                .weight(1f)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly
-        ) {
-            entries.forEach { (tab, icon) ->
-                val selected = activeTab == tab
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (selected) Bronze.copy(alpha = 0.25f) else Color.Transparent)
-                        .clickable { onSelect(tab) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) Bronze else TextPrimary.copy(alpha = 0.85f),
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(CircleShape)
-                .background(Bronze)
-                .clickable { onMicClick() },
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Mic,
-                contentDescription = null,
-                tint = BgDark,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeDashboard(
-    lastTvName: String,
-    currentTime: String,
-    speed: Int,
-    isPlaying: Boolean,
-    onOpenTab: (NavTab) -> Unit,
-    onTogglePlay: () -> Unit
-) {
-    val cards = listOf(
-        HomeCardItem(NavTab.RADIO, "Canlı", "Radyo", Icons.Filled.GraphicEq),
-        HomeCardItem(NavTab.MUSIC, "Spotify / YT", "Müzik", Icons.Filled.MusicNote),
-        HomeCardItem(NavTab.TV, "Ulusal", lastTvName, Icons.Filled.LiveTv),
-        HomeCardItem(NavTab.YOUTUBE, "Video", "YouTube", Icons.Filled.PlayArrow),
-        HomeCardItem(NavTab.MEDIA, "Telefon", "Medya", Icons.Filled.PermMedia)
-    )
-
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = "ULUSAL",
-                    color = Bronze,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.5.sp
-                )
-                Text(
-                    text = lastTvName,
-                    color = TextPrimary,
-                    fontSize = 34.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isPlaying) Bronze else TextMuted)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = if (isPlaying) "OYNATILIYOR" else "HAZIR",
-                        color = TextMuted,
-                        fontSize = 12.sp,
-                        letterSpacing = 1.2.sp
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    ControlCircle(Icons.Filled.SkipPrevious, 44, false) { onOpenTab(NavTab.RADIO) }
-                    ControlCircle(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, 58, true) {
-                        onTogglePlay()
-                    }
-                    ControlCircle(Icons.Filled.SkipNext, 44, false) { onOpenTab(NavTab.TV) }
-                }
-            }
-
-            SpeedGauge(speed = speed, modifier = Modifier.size(175.dp))
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(
-                modifier = Modifier.fillMaxHeight(),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.Top
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .border(1.dp, TextPrimary.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                        .background(Color(0xFF1A1512))
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text("Arabada aç", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(currentTime, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Kaldığın yerden", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                cards.forEachIndexed { index, card ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(84.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(SurfaceCard)
-                            .border(
-                                width = if (index == 0) 1.5.dp else 1.dp,
-                                color = if (index == 0) Bronze else Color(0xFF2D251F),
-                                shape = RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onOpenTab(card.tab) }
-                            .padding(10.dp),
-                        verticalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Icon(card.icon, null, tint = Bronze, modifier = Modifier.size(22.dp))
-                        Column {
-                            Text(card.category, color = TextMuted, fontSize = 10.sp)
-                            Text(
-                                card.title,
-                                color = TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TvInAppScreen(
-    selectedChannelName: String,
-    currentUrl: String,
-    onSelectChannel: (TvChannel) -> Unit
-) {
-    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Column(
-            modifier = Modifier
-                .width(175.dp)
                 .fillMaxHeight()
-                .clip(RoundedCornerShape(16.dp))
-                .background(SurfaceCard)
-                .border(1.dp, Color(0xFF2B231D), RoundedCornerShape(16.dp))
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = "TV Kanalları",
-                color = TextPrimary,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(TvChannels) { ch ->
-                    val active = ch.name == selectedChannelName
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (active) Bronze else SurfaceSoft)
-                            .clickable { onSelectChannel(ch) }
-                            .padding(horizontal = 10.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = ch.name,
-                                color = if (active) BgDark else TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = ch.category,
-                                color = if (active) BgDark.copy(alpha = 0.75f) else TextMuted,
-                                fontSize = 10.sp
-                            )
-                        }
-                        Icon(
-                            imageVector = Icons.Filled.PlayArrow,
-                            contentDescription = null,
-                            tint = if (active) BgDark else Bronze,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0xFF2B231D), RoundedCornerShape(16.dp))
-        ) {
-            EmbeddedWebView(url = currentUrl, modifier = Modifier.fillMaxSize())
-        }
-    }
-}
-
-@Composable
-private fun MusicInAppScreen(
-    selectedService: String,
-    onSelectService: (String) -> Unit
-) {
-    val activeUrl = if (selectedService == "spotify") {
-        "https://open.spotify.com"
-    } else {
-        "https://music.youtube.com"
-    }
-
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = "Müzik",
-                color = TextPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(end = 6.dp)
-            )
-            MusicServiceChip(
-                label = "Spotify",
-                icon = Icons.Filled.GraphicEq,
-                selected = selectedService == "spotify",
-                onClick = { onSelectService("spotify") },
-                modifier = Modifier.weight(1f)
-            )
-            MusicServiceChip(
-                label = "YouTube Music",
-                icon = Icons.Filled.PlayArrow,
-                selected = selectedService == "ytmusic",
-                onClick = { onSelectService("ytmusic") },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0xFF2B231D), RoundedCornerShape(16.dp))
-        ) {
-            EmbeddedWebView(
-                url = activeUrl,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-    }
-}
-
-@Composable
-private fun MusicServiceChip(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) Bronze else SurfaceCard)
-            .border(1.dp, if (selected) Bronze else Color(0xFF2E2620), RoundedCornerShape(14.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) BgDark else Bronze,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = label,
-            color = if (selected) BgDark else TextPrimary,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1
-        )
-    }
-}
-
-@Composable
-private fun MediaInAppScreen(
-    hasPermission: Boolean,
-    tracks: List<LocalAudio>,
-    activeTrack: LocalAudio?,
-    isPlaying: Boolean,
-    positionMs: Int,
-    durationMs: Int,
-    onRequestPermission: () -> Unit,
-    onSelectTrack: (LocalAudio) -> Unit,
-    onTogglePlay: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onSeek: (Int) -> Unit
-) {
-    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Bronze.copy(alpha = 0.25f))
-                        .border(1.dp, Bronze, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Text("Telefonum", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                }
-                if (!hasPermission) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Bronze)
-                            .clickable { onRequestPermission() }
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                    ) {
-                        Text("Ses İzni Ver", color = BgDark, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
-
-            if (tracks.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(SurfaceCard),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (hasPermission) "Telefonda ses dosyası bulunamadı" else "Şarkıları listelemek için Ses İzni verin",
-                        color = TextMuted,
-                        fontSize = 14.sp
-                    )
-                }
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(tracks) { track ->
-                        val active = track.id == activeTrack?.id
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (active) SurfaceSoft else SurfaceCard)
-                                .border(1.dp, if (active) Bronze else Color(0xFF2B231D), RoundedCornerShape(14.dp))
-                                .clickable { onSelectTrack(track) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color(0xFF2A221C)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Filled.MusicNote, null, tint = Bronze, modifier = Modifier.size(18.dp))
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    track.title,
-                                    color = TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    track.artist,
-                                    color = TextMuted,
-                                    fontSize = 11.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(formatMs(track.durationMs), color = TextMuted, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(0.9f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(20.dp))
-                .background(SurfaceCard)
-                .border(1.dp, Color(0xFF2E2620), RoundedCornerShape(20.dp))
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceEvenly
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF2A2420)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Filled.MusicNote, null, tint = TextPrimary, modifier = Modifier.size(34.dp))
-            }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    activeTrack?.title ?: "Bir şarkı seç",
-                    color = TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    activeTrack?.artist ?: "Telefondaki müzik",
-                    color = TextMuted,
-                    fontSize = 12.sp
-                )
-            }
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Slider(
-                    value = if (durationMs > 0) positionMs.toFloat() / durationMs else 0f,
-                    onValueChange = { frac -> onSeek((frac * durationMs).toInt()) },
-                    colors = SliderDefaults.colors(
-                        thumbColor = Bronze,
-                        activeTrackColor = Bronze,
-                        inactiveTrackColor = Color(0xFF3A3029)
-                    )
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(formatMs(positionMs.toLong()), color = TextMuted, fontSize = 11.sp)
-                    Text(formatMs(durationMs.toLong()), color = TextMuted, fontSize = 11.sp)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                ControlCircle(Icons.Filled.SkipPrevious, 42, false, onPrev)
-                ControlCircle(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, 54, true, onTogglePlay)
-                ControlCircle(Icons.Filled.SkipNext, 42, false, onNext)
-            }
-        }
-    }
-}
-
-@Composable
-private fun RadioInAppScreen(
-    stations: List<RadioStation>,
-    activeStation: RadioStation,
-    isPlaying: Boolean,
-    favorites: Set<String>,
-    onSelectStation: (RadioStation) -> Unit,
-    onTogglePlay: () -> Unit,
-    onToggleFav: (String) -> Unit
-) {
-    var search by remember { mutableStateOf("") }
-    var showFavsOnly by remember { mutableStateOf(false) }
-
-    val filtered = stations.filter { st ->
-        (!showFavsOnly || favorites.contains(st.id)) &&
-            st.name.contains(search, ignoreCase = true)
-    }
-
-    Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(modifier = Modifier.weight(1.3f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text("Radyo ara", color = TextMuted, fontSize = 13.sp) },
-                leadingIcon = { Icon(Icons.Filled.Search, null, tint = TextMuted) },
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Bronze,
-                    unfocusedBorderColor = Color(0xFF332B24),
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary
-                ),
-                shape = RoundedCornerShape(22.dp),
-                modifier = Modifier.fillMaxWidth().height(50.dp)
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (!showFavsOnly) Bronze.copy(alpha = 0.25f) else SurfaceCard)
-                        .border(1.dp, if (!showFavsOnly) Bronze else Color(0xFF2D251F), RoundedCornerShape(18.dp))
-                        .clickable { showFavsOnly = false }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text("Tümü", color = TextPrimary, fontSize = 12.sp)
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(if (showFavsOnly) Bronze.copy(alpha = 0.25f) else SurfaceCard)
-                        .border(1.dp, if (showFavsOnly) Bronze else Color(0xFF2D251F), RoundedCornerShape(18.dp))
-                        .clickable { showFavsOnly = true }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text("Favoriler", color = TextPrimary, fontSize = 12.sp)
-                }
-            }
-
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(3),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                items(filtered) { st ->
-                    val selected = st.id == activeStation.id
-                    Column(
-                        modifier = Modifier
-                            .height(82.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (selected) SurfaceSoft else SurfaceCard)
-                            .border(1.dp, if (selected) Bronze else Color(0xFF2B231D), RoundedCornerShape(14.dp))
-                            .clickable { onSelectStation(st) }
-                            .padding(8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(Icons.Filled.Radio, null, tint = Bronze, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(st.name, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    }
-                }
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(0.9f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(20.dp))
-                .background(SurfaceCard)
-                .border(1.dp, Color(0xFF2E2620), RoundedCornerShape(20.dp))
-                .padding(12.dp),
+                .width(sidebarWidth)
+                .background(Color(0xFF1A1614))
+                .padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    text = if (isPlaying) "● CANLI" else "HAZIR",
-                    color = if (isPlaying) Color(0xFFD96A3A) else TextMuted,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Icon(
-                    imageVector = if (favorites.contains(activeStation.id)) Icons.Filled.Star else Icons.Filled.StarBorder,
-                    contentDescription = null,
-                    tint = Bronze,
-                    modifier = Modifier.size(22.dp).clickable { onToggleFav(activeStation.id) }
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                IconButton(onClick = { currentTab = "Ana Sayfa" }) {
+                    Icon(Icons.Default.Home, contentDescription = "Ana Sayfa", tint = if (currentTab == "Ana Sayfa") MaterialTheme.colorScheme.primary else Color.Gray)
+                }
+                IconButton(onClick = { currentTab = "Web" }) {
+                    Icon(Icons.Default.Language, contentDescription = "Web", tint = if (currentTab == "Web") MaterialTheme.colorScheme.primary else Color.Gray)
+                }
+                IconButton(onClick = { currentTab = "TV" }) {
+                    Icon(Icons.Default.Tv, contentDescription = "TV", tint = if (currentTab == "TV") MaterialTheme.colorScheme.primary else Color.Gray)
+                }
+                IconButton(onClick = { currentTab = "Müzik" }) {
+                    Icon(Icons.Default.MusicNote, contentDescription = "Müzik", tint = if (currentTab == "Müzik") MaterialTheme.colorScheme.primary else Color.Gray)
+                }
+                IconButton(onClick = { currentTab = "Asistan" }) {
+                    Icon(Icons.Default.Mic, contentDescription = "Asistan", tint = if (currentTab == "Asistan") MaterialTheme.colorScheme.primary else Color.Gray)
+                }
             }
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(activeStation.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(activeStation.subtitle, color = TextMuted, fontSize = 12.sp)
+            IconButton(onClick = {
+                settingsPage = "main"
+                showSettings = true
+            }) {
+                Icon(Icons.Default.Settings, contentDescription = "Ayarlar", tint = Color.White)
             }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            ) {
-                if (isPlaying) {
-                    EmbeddedWebView(url = activeStation.webUrl, modifier = Modifier.fillMaxSize())
-                } else {
-                    Box(modifier = Modifier.fillMaxSize().background(Color(0xFF14110E)), contentAlignment = Alignment.Center) {
-                        Text("Oynat'a basın", color = TextMuted, fontSize = 12.sp)
+        }
+
+        // Ana İçerik Alanı
+        Box(modifier = Modifier.weight(1f).fillMaxHeight().padding(16.dp)) {
+            when (currentTab) {
+                "Web" -> WebHomeScreen(settings)
+                "Ana Sayfa" -> DashboardHomeScreen(settings)
+                else -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(text = "$currentTab Ekranı (Mola+)", color = Color.White, fontSize = 20.sp)
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                ControlCircle(Icons.Filled.SkipPrevious, 40, false) {
-                    val idx = stations.indexOfFirst { it.id == activeStation.id }.coerceAtLeast(0)
-                    onSelectStation(stations[(idx - 1 + stations.size) % stations.size])
-                }
-                ControlCircle(if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow, 50, true, onTogglePlay)
-                ControlCircle(Icons.Filled.SkipNext, 40, false) {
-                    val idx = stations.indexOfFirst { it.id == activeStation.id }.coerceAtLeast(0)
-                    onSelectStation(stations[(idx + 1) % stations.size])
+
+            // Ayarlar Penceresi (Overlay)
+            if (showSettings) {
+                SettingsOverlay(
+                    settings = settings,
+                    currentPage = settingsPage,
+                    onPageChange = { settingsPage = it },
+                    onSettingsChange = onSettingsChange,
+                    onResetAll = {
+                        onResetAll()
+                        settingsPage = "main"
+                    },
+                    onClose = { showSettings = false }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun WebHomeScreen(settings: MolaSettings) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text("Web", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("Hızlı siteler", color = Color.Gray, fontSize = 14.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+        val sites = listOf("Google", "Haberler", "Haritalar", "Çeviri", "Vikipedi", "Hava", "NTV Spor", "Ekşi")
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            sites.take(6).forEach { site ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color(0xFF2C2520)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(site.take(1), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(site, color = Color.White, fontSize = 12.sp)
                 }
             }
         }
@@ -1148,280 +269,325 @@ private fun RadioInAppScreen(
 }
 
 @Composable
-private fun EmbeddedWebScreen(
-    title: String,
-    url: String,
-    showUrlBar: Boolean
-) {
-    var inputUrl by remember(url) { mutableStateOf(url) }
-    var currentUrl by remember(url) { mutableStateOf(url) }
-
-    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (showUrlBar) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = inputUrl,
-                    onValueChange = { inputUrl = it },
-                    placeholder = { Text(title, color = TextMuted, fontSize = 12.sp) },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Bronze,
-                        unfocusedBorderColor = Color(0xFF332B24),
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
-                    ),
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier.weight(1f).height(48.dp)
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(Bronze)
-                        .clickable {
-                            currentUrl = if (inputUrl.startsWith("http")) inputUrl else "https://$inputUrl"
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                ) {
-                    Text("Git", color = BgDark, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .border(1.dp, Color(0xFF2B231D), RoundedCornerShape(16.dp))
-        ) {
-            EmbeddedWebView(url = currentUrl, modifier = Modifier.fillMaxSize())
-        }
+fun DashboardHomeScreen(settings: MolaSettings) {
+    Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("Düzen: ${settings.homeLayout}", color = MaterialTheme.colorScheme.primary, fontSize = 18.sp)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text("Sürüşte Görüntü: Serbest", color = Color.Green, fontSize = 14.sp)
+        Text("Hız Sınırı Uyarısı: ${settings.speedAlertLimit} km/s", color = Color.Gray, fontSize = 14.sp)
     }
 }
 
-@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun EmbeddedWebView(url: String, modifier: Modifier = Modifier) {
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            WebView(ctx).apply {
-                settings.javaScriptEnabled = true
-                settings.domStorageEnabled = true
-                settings.mediaPlaybackRequiresUserGesture = false
-                settings.loadWithOverviewMode = true
-                settings.useWideViewPort = true
-                webChromeClient = WebChromeClient()
-                webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                        return false
-                    }
-                }
-                loadUrl(url)
-            }
-        },
-        update = { webView ->
-            if (webView.url != url) {
-                webView.loadUrl(url)
-            }
-        }
-    )
-}
-
-@Composable
-private fun SettingsInAppScreen(
-    hasLocationPermission: Boolean,
-    hasAudioPermission: Boolean,
-    lastTvName: String,
-    favCount: Int,
-    onRequestLocation: () -> Unit,
-    onRequestAudio: () -> Unit,
-    onResetTv: () -> Unit,
-    onResetFavs: () -> Unit
+fun SettingsOverlay(
+    settings: MolaSettings,
+    currentPage: String,
+    onPageChange: (String) -> Unit,
+    onSettingsChange: (MolaSettings) -> Unit,
+    onResetAll: () -> Unit,
+    onClose: () -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .clip(RoundedCornerShape(20.dp))
-            .background(SurfaceCard)
-            .border(1.dp, Color(0xFF2E2620), RoundedCornerShape(20.dp))
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(Color.Black.copy(alpha = 0.6f)),
+        contentAlignment = Alignment.CenterEnd
     ) {
-        Text("Ayarlar", color = TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        SettingRow("GPS Hız İzni", if (hasLocationPermission) "Aktif" else "Kapalı", "İzin Ver", !hasLocationPermission, onRequestLocation)
-        SettingRow("Telefon Medya İzni", if (hasAudioPermission) "Aktif" else "Kapalı", "İzin Ver", !hasAudioPermission, onRequestAudio)
-        SettingRow("Son TV Kanalı", lastTvName, "Sıfırla", true, onResetTv)
-        SettingRow("Favori Radyo Sayısı", favCount.toString(), "Temizle", true, onResetFavs)
+        Card(
+            modifier = Modifier.fillMaxHeight().width(380.dp),
+            shape = RoundedCornerShape(24.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1A18))
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                // Üst Başlık
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (currentPage != "main") {
+                        IconButton(onClick = { onPageChange("main") }) {
+                            Icon(Icons.Default.ArrowBack, contentDescription = "Geri", tint = Color.White)
+                        }
+                    }
+                    val title = when (currentPage) {
+                        "main" -> "Ayarlar"
+                        "screen_size" -> "Ekran ve boyutlar"
+                        "color" -> "Renk"
+                        "tv_lists" -> "TV listelerim"
+                        "assistant" -> "Asistan"
+                        "examples" -> "Neler söyleyebilirsin"
+                        "memory" -> "Hafızası"
+                        "journey" -> "Yolculuk"
+                        "backup" -> "Yedekle ve geri yükle"
+                        else -> "Ayarlar"
+                    }
+                    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    IconButton(onClick = onClose) {
+                        Icon(Icons.Default.Close, contentDescription = "Kapat", tint = Color.White)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    when (currentPage) {
+                        "main" -> {
+                            item {
+                                SettingsSectionTitle("SÜRÜŞ GÜVENLİĞİ")
+                                SettingsInfoCard("Sürerken görüntü", "Sınır kaldırıldı — Her hızda açık", Icons.Default.VerifiedUser)
+                            }
+                            item {
+                                SettingsSectionTitle("EKRAN")
+                                SettingsMenuItem("Ekran ve boyutlar", "Araba: %${settings.carSidebarScale} • Telefon: %${settings.phoneSidebarScale}", Icons.Default.AspectRatio) { onPageChange("screen_size") }
+                                SettingsMenuItem("Renk", "Vurgu rengi ve parlaklık", Icons.Default.Palette) { onPageChange("color") }
+                            }
+                            item {
+                                SettingsSectionTitle("TELEVİZYON")
+                                SettingsMenuItem("TV listelerim", "M3U, Xtream ve yayın akışı", Icons.Default.Tv) { onPageChange("tv_lists") }
+                            }
+                            item {
+                                SettingsSectionTitle("ASİSTAN VE YOL")
+                                SettingsMenuItem("Asistan", "Merhaba Tanju - sesli cevap açık", Icons.Default.Mic) { onPageChange("assistant") }
+                                SettingsMenuItem("Neler söyleyebilirsin", "Örnek cümleler", Icons.Default.Chat) { onPageChange("examples") }
+                                SettingsMenuItem("Hafızası", "Beni unut / Sıfırla", Icons.Default.Memory) { onPageChange("memory") }
+                                SettingsMenuItem("Yolculuk", "Hatıra, hava durumu ve ${settings.speedAlertLimit} km/s uyarısı", Icons.Default.Route) { onPageChange("journey") }
+                            }
+                            item {
+                                SettingsSectionTitle("YEDEK")
+                                SettingsMenuItem("Yedekle ve geri yükle", "Ayarlar, TV listeleri ve yol kayıtları", Icons.Default.Save) { onPageChange("backup") }
+                            }
+                        }
+
+                        "screen_size" -> {
+                            item {
+                                var isCarMode by remember { mutableStateOf(false) }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = isCarMode, onClick = { isCarMode = true }, label = { Text("Araba ekranı") })
+                                    FilterChip(selected = !isCarMode, onClick = { isCarMode = false }, label = { Text("Telefon") })
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                if (isCarMode) {
+                                    ScaleControlRow("Araba Kenar Çubuğu", settings.carSidebarScale) { onSettingsChange(settings.copy(carSidebarScale = it)) }
+                                    ScaleControlRow("Araba Oynatma Tuşları", settings.carControlsScale) { onSettingsChange(settings.copy(carControlsScale = it)) }
+                                } else {
+                                    ScaleControlRow("Telefon Kenar Çubuğu", settings.phoneSidebarScale) { onSettingsChange(settings.copy(phoneSidebarScale = it)) }
+                                    ScaleControlRow("Telefon Oynatma Tuşları", settings.phoneControlsScale) { onSettingsChange(settings.copy(phoneControlsScale = it)) }
+                                }
+                            }
+                        }
+
+                        "color" -> {
+                            item {
+                                Text("Hazır Renkler", color = Color.Gray, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                val colors = listOf(Color(0xFFD4A373), Color(0xFFE07A5F), Color(0xFF81B29A), Color(0xFF3D5A80), Color(0xFFF2CC8F), Color(0xFF9B5DE5))
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    colors.forEach { c ->
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(CircleShape)
+                                                .background(c)
+                                                .clickable { onSettingsChange(settings.copy(accentColorHex = c.toArgb())) }
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text("Parlaklık: %${(settings.brightness * 100).toInt()}", color = Color.White)
+                                Slider(
+                                    value = settings.brightness,
+                                    onValueChange = { onSettingsChange(settings.copy(brightness = it)) },
+                                    valueRange = 0.2f..1.0f
+                                )
+                            }
+                        }
+
+                        "tv_lists" -> {
+                            item {
+                                Button(onClick = { /* Liste ekleme diyaloğu */ }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Liste ekle (M3U / Xtream / Stalker)")
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                SettingsToggleRow("Hazır kanallar", "Kapatınca yalnızca senin listelerin görünür", settings.showPresetChannels) {
+                                    onSettingsChange(settings.copy(showPresetChannels = it))
+                                }
+                                SettingsToggleRow("Yayın akışı (EPG)", "Kanal altında şimdi ne olduğunu göster", settings.showEpg) {
+                                    onSettingsChange(settings.copy(showEpg = it))
+                                }
+                            }
+                        }
+
+                        "assistant" -> {
+                            item {
+                                SettingsToggleRow("Sesli karşılama", "Arabaya bağlanınca adınla karşılar", settings.voiceGreeting) {
+                                    onSettingsChange(settings.copy(voiceGreeting = it))
+                                }
+                                SettingsToggleRow("Sesli cevap", "Kapalıyken cevaplar sadece ekranda yazar", settings.voiceAnswer) {
+                                    onSettingsChange(settings.copy(voiceAnswer = it))
+                                }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text("Direksiyonla Asistan", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("Kapalı", "Sonraki", "Önceki", "Oynat").forEach { action ->
+                                        FilterChip(selected = settings.steeringAction == action, onClick = { onSettingsChange(settings.copy(steeringAction = action)) }, label = { Text(action) })
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = settings.steeringPressCount == 1, onClick = { onSettingsChange(settings.copy(steeringPressCount = 1)) }, label = { Text("Bir kez bas") })
+                                    FilterChip(selected = settings.steeringPressCount == 2, onClick = { onSettingsChange(settings.copy(steeringPressCount = 2)) }, label = { Text("İki kez bas") })
+                                }
+                                Button(onClick = { /* Tuş tanıtma */ }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                    Text("Tuşu tanıt")
+                                }
+                                OutlinedButton(onClick = { /* Test et */ }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Asistanı dene")
+                                }
+                            }
+                        }
+
+                        "examples" -> {
+                            item {
+                                Text("• Aç: \"Kanal D'yi aç\", \"Kral FM aç\"", color = Color.White, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("• Yönet: \"Durdur\", \"Sonraki şarkı\", \"Sesi kıs\"", color = Color.White, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("• Ayarla: \"Kenar çubuğunu büyüt\", \"Kadranı sola al\"", color = Color.White, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text("• Yolda: \"Burası neresi?\", \"Yolculukları göster\"", color = Color.White, fontSize = 14.sp)
+                            }
+                        }
+
+                        "memory" -> {
+                            item {
+                                Text("Adın, alışkanlıkların ve öğrettiğin sözler yalnızca bu telefonda tutulur.", color = Color.Gray, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Button(
+                                    onClick = onResetAll,
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B2226)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Beni unut (Her şeyi sıfırla)", color = Color.White)
+                                }
+                            }
+                        }
+
+                        "journey" -> {
+                            item {
+                                SettingsToggleRow("Yolun hatırası", "Geçtiğin yollar ve dinlediklerin", settings.journeyMemory) {
+                                    onSettingsChange(settings.copy(journeyMemory = it))
+                                }
+                                SettingsToggleRow("Karşılamada hava durumu", "Arabaya bağlanınca dereceyi söyler", settings.welcomeWeather) {
+                                    onSettingsChange(settings.copy(welcomeWeather = it))
+                                }
+                                SettingsToggleRow("Sürüş uyarıları", "Seçtiğin hızın üstünde uyarır", settings.drivingAlerts) {
+                                    onSettingsChange(settings.copy(drivingAlerts = it))
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text("Hız Uyarısı (km/s)", color = Color.Gray, fontSize = 13.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf(110, 130, 150).forEach { limit ->
+                                        FilterChip(
+                                            selected = settings.speedAlertLimit == limit,
+                                            onClick = { onSettingsChange(settings.copy(speedAlertLimit = limit)) },
+                                            label = { Text("$limit km/s") }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        "backup" -> {
+                            item {
+                                Text("Ayarlar, TV listeleri ve yol kayıtları tek dosyaya yedeklenir.", color = Color.Gray, fontSize = 14.sp)
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(onClick = { /* Yedek oluştur */ }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Yedek dosyası oluştur")
+                                }
+                                OutlinedButton(onClick = { /* Geri yükle */ }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Yedekten geri yükle")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun SettingRow(
-    title: String,
-    value: String,
-    actionLabel: String,
-    showAction: Boolean,
-    onAction: () -> Unit
-) {
+fun SettingsSectionTitle(title: String) {
+    Text(title, color = Color.Gray, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+}
+
+@Composable
+fun SettingsMenuItem(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(SurfaceSoft)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .background(Color(0xFF28221E))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(subtitle, color = Color.Gray, fontSize = 12.sp)
+        }
+        Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Color.Gray)
+    }
+}
+
+@Composable
+fun SettingsInfoCard(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF1F2A22))
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(icon, contentDescription = null, tint = Color(0xFF81B29A))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(subtitle, color = Color(0xFF81B29A), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+fun SettingsToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column {
-            Text(title, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text(value, color = TextMuted, fontSize = 12.sp)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, color = Color.White, fontSize = 15.sp)
+            Text(subtitle, color = Color.Gray, fontSize = 12.sp)
         }
-        if (showAction) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, Bronze, RoundedCornerShape(14.dp))
-                    .clickable { onAction() }
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(actionLabel, color = Bronze, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
 @Composable
-private fun ControlCircle(icon: ImageVector, size: Int, filled: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(size.dp)
-            .clip(CircleShape)
-            .background(if (filled) Bronze else BronzeSoft.copy(alpha = 0.45f))
-            .clickable { onClick() },
-        contentAlignment = Alignment.Center
+fun ScaleControlRow(label: String, value: Int, onValueChange: (Int) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Icon(icon, null, tint = if (filled) BgDark else TextPrimary, modifier = Modifier.size((size * 0.45f).dp))
-    }
-}
-
-@Composable
-private fun SpeedGauge(speed: Int, modifier: Modifier = Modifier) {
-    val progress = (speed / 240f).coerceIn(0f, 1f)
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 5.dp.toPx()
-            val radius = size.minDimension / 2f - 10.dp.toPx()
-            val center = Offset(size.width / 2f, size.height / 2f)
-
-            drawArc(
-                color = Color(0xFF3A3029),
-                startAngle = 135f,
-                sweepAngle = 270f,
-                useCenter = false,
-                topLeft = Offset(center.x - radius, center.y - radius),
-                size = Size(radius * 2, radius * 2),
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-            if (progress > 0f) {
-                drawArc(
-                    color = Bronze,
-                    startAngle = 135f,
-                    sweepAngle = 270f * progress,
-                    useCenter = false,
-                    topLeft = Offset(center.x - radius, center.y - radius),
-                    size = Size(radius * 2, radius * 2),
-                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-                )
-            }
-            val tickCount = 24
-            for (i in 0..tickCount) {
-                val angleRad = (135.0 + (270.0 / tickCount) * i) * PI / 180.0
-                val inner = radius - if (i % 4 == 0) 9.dp.toPx() else 5.dp.toPx()
-                drawLine(
-                    color = if (i >= 20) Color(0xFFD96A3A) else Bronze.copy(alpha = 0.65f),
-                    start = Offset(center.x + (inner * cos(angleRad)).toFloat(), center.y + (inner * sin(angleRad)).toFloat()),
-                    end = Offset(center.x + (radius * cos(angleRad)).toFloat(), center.y + (radius * sin(angleRad)).toFloat()),
-                    strokeWidth = if (i % 4 == 0) 2.dp.toPx() else 1.dp.toPx()
-                )
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(speed.toString(), color = TextPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
-            Text("km/h", color = Bronze, fontSize = 12.sp)
+        Text(label, color = Color.White, fontSize = 14.sp)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilledTonalIconButton(onClick = { if (value > 60) onValueChange(value - 10) }) { Text("-") }
+            Text("%$value", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            FilledTonalIconButton(onClick = { if (value < 150) onValueChange(value + 10) }) { Text("+") }
         }
     }
-}
-
-@SuppressLint("MissingPermission")
-private fun startGpsUpdates(locationManager: LocationManager, listener: LocationListener) {
-    try {
-        if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
-            locationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 500L, 0f, listener)
-        }
-        if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
-            locationManager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER, 1500L, 0f, listener)
-        }
-    } catch (_: Exception) {
-    }
-}
-
-private fun loadLocalAudio(context: Context): List<LocalAudio> {
-    val result = mutableListOf<LocalAudio>()
-    val projection = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.DURATION
-    )
-    try {
-        context.contentResolver.query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
-            projection,
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
-            null,
-            "${MediaStore.Audio.Media.DATE_ADDED} DESC"
-        )?.use { cursor ->
-            val idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idCol)
-                val uri = Uri.withAppendedPath(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id.toString())
-                result.add(
-                    LocalAudio(
-                        id = id,
-                        title = cursor.getString(titleCol) ?: "İsimsiz",
-                        artist = cursor.getString(artistCol) ?: "Telefondaki müzik",
-                        durationMs = cursor.getLong(durCol),
-                        uri = uri
-                    )
-                )
-            }
-        }
-    } catch (_: Exception) {
-    }
-    return result
-}
-
-private fun openVoiceCommand(context: Context) {
-    try {
-        val intent = Intent(RecognizerIntent.ACTION_WEB_SEARCH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(intent)
-    } catch (_: Exception) {
-        Toast.makeText(context, "Sesli komut açılamadı", Toast.LENGTH_SHORT).show()
-    }
-}
-
-private fun formatMs(ms: Long): String {
-    val totalSec = (ms / 1000).coerceAtLeast(0)
-    return String.format(Locale.getDefault(), "%d:%02d", totalSec / 60, totalSec % 60)
-}
-
-private fun getClockString(): String {
-    return SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 }
