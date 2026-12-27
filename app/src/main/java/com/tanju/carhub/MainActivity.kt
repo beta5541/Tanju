@@ -8,10 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
@@ -30,6 +30,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -55,6 +58,15 @@ data class MediaItem(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Tam ekran (durum çubuğu ve gezinme çubuğunu gizle)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            hide(WindowInsetsCompat.Type.systemBars())
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        }
+
         setContent {
             TanjuAutoScreen()
         }
@@ -93,18 +105,18 @@ fun TanjuAutoScreen() {
                     colors = listOf(Color(0xFF0B0907), Color(0xFF18130F), Color(0xFF0B0907))
                 )
             )
-            .padding(14.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // Sol Menü Çubuğu
+            // Sol Menü Çubuğu (Dünya, Ayarlar ve Mikrofon tam sığacak şekilde kompakt)
             Column(
                 modifier = Modifier
-                    .width(56.dp)
+                    .width(50.dp)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(25.dp))
                     .background(Color(0xFF16120F))
-                    .border(1.dp, Color(0xFF2B231D), RoundedCornerShape(28.dp))
-                    .padding(vertical = 10.dp),
+                    .border(1.dp, Color(0xFF2B231D), RoundedCornerShape(25.dp))
+                    .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
@@ -119,15 +131,18 @@ fun TanjuAutoScreen() {
                     Icons.Filled.Settings
                 )
                 Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.SpaceEvenly
                 ) {
                     menuIcons.forEachIndexed { index, icon ->
                         val active = selectedMenu == index
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .size(30.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (active) Bronze.copy(alpha = 0.25f) else Color.Transparent)
                                 .clickable { selectedMenu = index },
                             contentAlignment = Alignment.Center
@@ -135,15 +150,16 @@ fun TanjuAutoScreen() {
                             Icon(
                                 imageVector = icon,
                                 contentDescription = null,
-                                tint = if (active) Bronze else TextPrimary.copy(alpha = 0.8f),
-                                modifier = Modifier.size(20.dp)
+                                tint = if (active) Bronze else TextPrimary.copy(alpha = 0.85f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(6.dp))
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(Bronze)
                         .clickable { },
@@ -153,12 +169,12 @@ fun TanjuAutoScreen() {
                         imageVector = Icons.Filled.Mic,
                         contentDescription = null,
                         tint = BgDark,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.width(20.dp))
+            Spacer(modifier = Modifier.width(16.dp))
 
             // Ana İçerik Alanı
             Column(
@@ -177,20 +193,20 @@ fun TanjuAutoScreen() {
                 ) {
                     // Sol-Orta: Kaynak Bilgisi ve Kontroller
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Text(
                             text = activeItem.category.uppercase(Locale("tr", "TR")),
                             color = Bronze,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             letterSpacing = 1.5.sp
                         )
                         Text(
                             text = activeItem.title,
                             color = TextPrimary,
-                            fontSize = 36.sp,
+                            fontSize = 34.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -204,25 +220,25 @@ fun TanjuAutoScreen() {
                             Text(
                                 text = if (isPlaying) "OYNATILIYOR" else "HAZIR",
                                 color = TextMuted,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 letterSpacing = 1.2.sp
                             )
                         }
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(18.dp)
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            ControlCircle(Icons.Filled.SkipPrevious, size = 48, filled = false) {
+                            ControlCircle(Icons.Filled.SkipPrevious, size = 44, filled = false) {
                                 val idx = items.indexOf(activeItem)
                                 activeItem = items[(idx - 1 + items.size) % items.size]
                             }
                             ControlCircle(
                                 icon = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                size = 64,
+                                size = 58,
                                 filled = true
                             ) { isPlaying = !isPlaying }
-                            ControlCircle(Icons.Filled.SkipNext, size = 48, filled = false) {
+                            ControlCircle(Icons.Filled.SkipNext, size = 44, filled = false) {
                                 val idx = items.indexOf(activeItem)
                                 activeItem = items[(idx + 1) % items.size]
                             }
@@ -232,7 +248,7 @@ fun TanjuAutoScreen() {
                     // Sağ: Hız Kadranı
                     SpeedGauge(
                         speed = 0,
-                        modifier = Modifier.size(185.dp)
+                        modifier = Modifier.size(175.dp)
                     )
 
                     Spacer(modifier = Modifier.width(12.dp))
@@ -249,7 +265,7 @@ fun TanjuAutoScreen() {
                                 .border(1.dp, TextPrimary.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
                                 .background(Color(0xFF1A1512))
                                 .clickable { }
-                                .padding(horizontal = 16.dp, vertical = 7.dp)
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
                         ) {
                             Text(
                                 text = "Arabada aç",
@@ -258,7 +274,7 @@ fun TanjuAutoScreen() {
                                 fontWeight = FontWeight.Medium
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = currentTime,
                             color = TextPrimary,
@@ -268,18 +284,25 @@ fun TanjuAutoScreen() {
                     }
                 }
 
-                // Alt Bölüm: Kaldığın Yerden Kartları
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Alt Bölüm: 5 Kartın Tamamı Taşmadan Eşit Yayılır
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "Kaldığın yerden",
                         color = TextPrimary,
-                        fontSize = 16.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(items) { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items.forEach { item ->
                             val selected = item.id == activeItem.id
-                            MediaCard(item = item, selected = selected) {
+                            MediaCard(
+                                item = item,
+                                selected = selected,
+                                modifier = Modifier.weight(1f)
+                            ) {
                                 activeItem = item
                                 isPlaying = true
                             }
@@ -319,36 +342,37 @@ private fun ControlCircle(
 private fun MediaCard(
     item: MediaItem,
     selected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Column(
-        modifier = Modifier
-            .width(142.dp)
-            .height(92.dp)
-            .clip(RoundedCornerShape(16.dp))
+        modifier = modifier
+            .height(84.dp)
+            .clip(RoundedCornerShape(14.dp))
             .background(SurfaceCard)
             .border(
                 width = if (selected) 1.5.dp else 1.dp,
                 color = if (selected) Bronze else Color(0xFF2D251F),
-                shape = RoundedCornerShape(16.dp)
+                shape = RoundedCornerShape(14.dp)
             )
             .clickable { onClick() }
-            .padding(12.dp),
+            .padding(10.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Icon(
             imageVector = item.icon,
             contentDescription = null,
             tint = Bronze,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
         )
         Column {
-            Text(text = item.category, color = TextMuted, fontSize = 11.sp)
+            Text(text = item.category, color = TextMuted, fontSize = 10.sp)
             Text(
                 text = item.title,
                 color = TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
             )
         }
     }
@@ -359,7 +383,7 @@ private fun SpeedGauge(speed: Int, modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val strokeWidth = 4.dp.toPx()
-            val radius = size.minDimension / 2f - 12.dp.toPx()
+            val radius = size.minDimension / 2f - 10.dp.toPx()
             val center = Offset(size.width / 2f, size.height / 2f)
 
             drawArc(
@@ -376,7 +400,7 @@ private fun SpeedGauge(speed: Int, modifier: Modifier = Modifier) {
             for (i in 0..tickCount) {
                 val angleDeg = 135.0 + (270.0 / tickCount) * i
                 val angleRad = angleDeg * PI / 180.0
-                val inner = radius - if (i % 4 == 0) 10.dp.toPx() else 6.dp.toPx()
+                val inner = radius - if (i % 4 == 0) 9.dp.toPx() else 5.dp.toPx()
                 val start = Offset(
                     center.x + (inner * cos(angleRad)).toFloat(),
                     center.y + (inner * sin(angleRad)).toFloat()
@@ -397,13 +421,13 @@ private fun SpeedGauge(speed: Int, modifier: Modifier = Modifier) {
             Text(
                 text = speed.toString(),
                 color = TextPrimary,
-                fontSize = 42.sp,
+                fontSize = 40.sp,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "km/h",
                 color = Bronze,
-                fontSize = 13.sp
+                fontSize = 12.sp
             )
         }
     }
