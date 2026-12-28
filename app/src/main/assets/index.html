@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Mola+ Araç Multimedya</title>
+<style>
+  :root {
+    --bg: #0f0c11;
+    --panel: #1c161e;
+    --panel-light: #2a212d;
+    --accent: #e89eb8;
+    --accent-dim: rgba(232, 158, 184, 0.16);
+    --text: #f5eff3;
+    --muted: #9e8f9a;
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); height: 100vh; width: 100vw; overflow: hidden; display: flex;
+  }
+  .sidebar {
+    width: 72px; background: #141016; border-right: 1px solid rgba(255,255,255,0.06);
+    display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 6px; z-index: 20;
+  }
+  .nav-btn {
+    width: 48px; height: 48px; border-radius: 16px; border: none; background: transparent;
+    color: var(--muted); display: flex; align-items: center; justify-content: center; cursor: pointer; position: relative;
+  }
+  .nav-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .nav-btn.active { background: var(--accent-dim); color: var(--accent); }
+  .nav-btn.active::before {
+    content: ""; position: absolute; left: -12px; width: 4px; height: 24px; background: var(--accent); border-radius: 0 4px 4px 0;
+  }
+  .nav-btn.mic-btn { margin-top: auto; background: var(--accent); color: #160f13; border-radius: 50%; box-shadow: 0 0 20px rgba(232,158,184,0.35); }
+  .nav-btn.mic-btn.listening { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(232,158,184,0.7); } 70% { box-shadow: 0 0 0 14px rgba(232,158,184,0); } 100% { box-shadow: 0 0 0 0 rgba(232,158,184,0); } }
+  .spacer { flex: 1; }
+  .main { flex: 1; height: 100vh; overflow: hidden; position: relative; padding: 16px; display: flex; flex-direction: column; }
+  .page { display: none; height: 100%; flex-direction: column; gap: 14px; animation: fadeIn .25s ease; }
+  .page.active { display: flex; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+  .home-top { flex: 1; display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; min-height: 0; }
+  .hero-card {
+    background: radial-gradient(circle at 80% 30%, rgba(232,158,184,0.18), transparent 60%), var(--panel);
+    border-radius: var(--radius); padding: 20px; display: flex; flex-direction: column; justify-content: space-between;
+    position: relative; overflow: hidden; border: 1px solid rgba(255,255,255,0.05);
+  }
+  .wave-bg { position: absolute; right: -20px; bottom: -10px; width: 70%; opacity: 0.25; pointer-events: none; }
+  .badge-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--accent); }
+  .badge-live span { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.5s infinite; }
+  .hero-title { font-size: 28px; font-weight: 800; margin-top: 6px; }
+  .controls { display: flex; align-items: center; gap: 14px; margin-top: 12px; z-index: 2; }
+  .ctrl-btn {
+    width: 46px; height: 46px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.08);
+    background: rgba(255,255,255,0.06); color: var(--text); font-size: 18px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .ctrl-btn.play { width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: #160f13; border: none; }
+  .modular-carousel {
+    background: var(--panel); border-radius: var(--radius); border: 1px solid rgba(255,255,255,0.05);
+    position: relative; overflow: hidden; display: flex; flex-direction: column;
+  }
+  .slides { flex: 1; display: flex; transition: transform .35s cubic-bezier(.22,.61,.36,1); height: 100%; }
+  .slide { min-width: 100%; height: 100%; padding: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .gauge-val { font-size: 62px; font-weight: 800; line-height: 1; }
+  .gauge-unit { font-size: 13px; color: var(--muted); letter-spacing: 1px; margin-top: 4px; }
+  .clock-big { font-size: 54px; font-weight: 800; }
+  .dots { display: flex; gap: 6px; justify-content: center; padding: 10px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,0.2); cursor: pointer; }
+  .dot.active { width: 22px; border-radius: 4px; background: var(--accent); }
+  .slide-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); background: rgba(0,0,0,0.35);
+    border: none; color: #fff; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; z-index: 5;
+  }
+  .slide-nav.prev { left: 8px; } .slide-nav.next { right: 8px; }
+  .shelf-title { font-size: 14px; font-weight: 700; color: var(--muted); margin-bottom: 8px; }
+  .shelf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .shelf-card {
+    background: var(--panel); border: 1px solid rgba(255,255,255,0.05); border-radius: 18px;
+    padding: 12px 14px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+  }
+  .shelf-icon {
+    width: 44px; height: 44px; border-radius: 14px; background: var(--accent-dim); color: var(--accent);
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 18px; flex-shrink: 0;
+  }
+  .shelf-meta b { display: block; font-size: 14px; } .shelf-meta span { font-size: 12px; color: var(--muted); }
+  .topbar { display: flex; gap: 10px; align-items: center; }
+  .search-input {
+    flex: 1; background: var(--panel); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px; padding: 12px 16px; color: var(--text); font-size: 14px; outline: none;
+  }
+  .btn-pill {
+    background: var(--panel); color: var(--text); border: 1px solid rgba(255,255,255,0.08);
+    padding: 10px 16px; border-radius: 16px; font-weight: 600; cursor: pointer;
+  }
+  .btn-pill.accent { background: var(--accent); color: #160f13; border: none; }
+  .grid-wrap {
+    flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px; padding-bottom: 12px; align-content: start;
+  }
+  .tile {
+    background: var(--panel); border-radius: 18px; padding: 16px; border: 1px solid rgba(255,255,255,0.05);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; cursor: pointer; text-align: center;
+  }
+  .tile.active { border-color: var(--accent); background: var(--accent-dim); }
+  .tile-logo {
+    width: 52px; height: 52px; border-radius: 14px; background: var(--panel-light);
+    display: flex; align-items: center; justify-content: center; font-weight: 800; color: var(--accent); font-size: 18px;
+  }
+  .settings-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-bottom: 20px; }
+  .set-card { background: var(--panel); border-radius: 18px; padding: 16px; border: 1px solid rgba(255,255,255,0.05); display: flex; flex-direction: column; gap: 10px; }
+  .set-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .set-row b { font-size: 15px; display: block; } .set-row small { color: var(--muted); font-size: 12px; }
+  .switch { position: relative; width: 48px; height: 28px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: #3a303d; border-radius: 30px; cursor: pointer; transition: .2s; }
+  .slider::before { content: ""; position: absolute; width: 22px; height: 22px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider { background: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(20px); background: #160f13; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+  .modal-bg.open { display: flex; }
+  .modal { background: var(--panel); width: 100%; max-width: 480px; border-radius: 24px; padding: 20px; border: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; gap: 12px; }
+  .assistant-toast {
+    position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%) translateY(120px);
+    background: #231b26; border: 1px solid var(--accent); border-radius: 22px; padding: 14px 20px;
+    min-width: 300px; max-width: 85vw; display: flex; align-items: center; gap: 14px; z-index: 90; transition: transform .3s ease;
+  }
+  .assistant-toast.show { transform: translateX(-50%) translateY(0); }
+  .wave-dots { display: flex; gap: 4px; align-items: center; }
+  .wave-dots i { width: 4px; height: 18px; background: var(--accent); border-radius: 4px; animation: eq .8s infinite alternate; }
+  .wave-dots i:nth-child(2) { animation-delay: .2s; } .wave-dots i:nth-child(3) { animation-delay: .4s; }
+  @keyframes eq { from { height: 6px; } to { height: 22px; } }
+</style>
+</head>
+<body>
+  <aside class="sidebar">
+    <button class="nav-btn active" data-page="home" title="Ana Sayfa"><svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg></button>
+    <button class="nav-btn" data-page="radio" title="Radyo"><svg viewBox="0 0 24 24"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7M4 12l12-7M12 16h.01M8 16h.01M16 16h.01"/></svg></button>
+    <button class="nav-btn" data-page="tv" title="TV"><svg viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M17 2l-5 5-5-5"/></svg></button>
+    <button class="nav-btn" data-page="youtube" title="YouTube"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></svg></button>
+    <button class="nav-btn" data-page="music" title="Müzik"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></button>
+    <button class="nav-btn" data-page="phone" title="Telefon"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.86 19.86 0 0 1 3.09 5.18 2 2 0 0 1 5.09 3h3a2 2 0 0 1 2 1.72c.12.9.33 1.77.62 2.61a2 2 0 0 1-.45 2.11L9 10.69a16 16 0 0 0 4.31 4.31l1.25-1.26a2 2 0 0 1 2.11-.45c.84.29 1.71.5 2.61.62A2 2 0 0 1 22 16.92z"/></svg></button>
+    <div class="spacer"></div>
+    <button class="nav-btn" data-page="web" title="Web"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></button>
+    <button class="nav-btn" data-page="maps" title="Haritalar"><svg viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg></button>
+    <button class="nav-btn" data-page="settings" title="Ayarlar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg></button>
+    <button class="nav-btn mic-btn" id="micBtn" title="Sesli Asistan"><svg viewBox="0 0 24 24"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8"/></svg></button>
+  </aside>
+
+  <main class="main">
+    <section class="page active" id="page-home">
+      <div class="home-top">
+        <div class="hero-card">
+          <div>
+            <div class="badge-live"><span></span> CANLI RADYO</div>
+            <div class="hero-title" id="nowTitle">PowerTürk</div>
+            <div style="color:var(--muted); margin-top:4px;" id="nowSub">Pop</div>
+          </div>
+          <svg class="wave-bg" viewBox="0 0 400 120"><path fill="none" stroke="var(--accent)" stroke-width="3" d="M0 60 Q50 10 100 60 T200 60 T300 60 T400 60"/></svg>
+          <div class="controls">
+            <button class="ctrl-btn" onclick="prevStation()">⏮</button>
+            <button class="ctrl-btn play" id="playBtn" onclick="togglePlay()">▶</button>
+            <button class="ctrl-btn" onclick="nextStation()">⏭</button>
+          </div>
+        </div>
+        <div class="modular-carousel">
+          <button class="slide-nav prev" onclick="moveSlide(-1)">‹</button>
+          <div class="slides" id="slides">
+            <div class="slide"><div class="gauge-val" id="speedVal">0</div><div class="gauge-unit">KM/S • GPS HIZI</div><div style="margin-top:10px; font-size:12px; color:var(--muted);" id="offsetLabel">Ofset: 0 km/s</div></div>
+            <div class="slide"><div class="clock-big" id="clockVal">00:00</div><div style="color:var(--muted); margin-top:6px;" id="dateVal">Yükleniyor...</div></div>
+            <div class="slide"><div style="font-size:13px; color:var(--accent); font-weight:700;">NAVİGASYON</div><div style="font-size:20px; font-weight:800; margin-top:6px;">Hızlı Rota Hazır</div><button class="btn-pill accent" style="margin-top:14px;" onclick="switchPage('maps')">Haritayı Aç</button></div>
+          </div>
+          <button class="slide-nav next" onclick="moveSlide(1)">›</button>
+          <div class="dots" id="slideDots"><div class="dot active" onclick="goSlide(0)"></div><div class="dot" onclick="goSlide(1)"></div><div class="dot" onclick="goSlide(2)"></div></div>
+        </div>
+      </div>
+      <div>
+        <div class="shelf-title">Kaldığın yerden</div>
+        <div class="shelf">
+          <div class="shelf-card" onclick="switchPage('radio')"><div class="shelf-icon">FM</div><div class="shelf-meta"><b>PowerTürk</b><span>Radyo</span></div></div>
+          <div class="shelf-card" onclick="switchPage('youtube')"><div class="shelf-icon">YT</div><div class="shelf-meta"><b>YouTube</b><span>Video</span></div></div>
+          <div class="shelf-card" onclick="switchPage('music')"><div class="shelf-icon">♫</div><div class="shelf-meta"><b>Müzik</b><span>Spotify / YT Music</span></div></div>
+          <div class="shelf-card" onclick="switchPage('phone')"><div class="shelf-icon">☎</div><div class="shelf-meta"><b>Telefon</b><span>Medya & Çağrı</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-radio"><div class="topbar"><input class="search-input" id="radioSearch" placeholder="Radyo ara..." oninput="renderRadios()"></div><div class="grid-wrap" id="radioGrid"></div></section>
+    <section class="page" id="page-tv"><div class="topbar"><input class="search-input" id="tvSearch" placeholder="Kanal ara..." oninput="renderTV()"><button class="btn-pill accent" onclick="openTvModal()">+ Liste Ekle</button></div><div class="grid-wrap" id="tvGrid"></div></section>
+    <section class="page" id="page-youtube"><div class="topbar"><input class="search-input" placeholder="YouTube'da ara..."><button class="btn-pill accent" onclick="window.open('https://www.youtube.com','_blank')">Uygulamayı Aç</button></div><div class="grid-wrap"><div class="tile" onclick="window.open('https://www.youtube.com/results?search_query=t%C3%BCrk%C3%A7e+pop+2026','_blank')"><div class="tile-logo">♪</div><b>Türkçe Pop</b></div><div class="tile" onclick="window.open('https://www.youtube.com/results?search_query=araba+m%C3%BCzikleri','_blank')"><div class="tile-logo">🚗</div><b>Yol Şarkıları</b></div></div></section>
+    <section class="page" id="page-music"><div class="topbar"><h2>Müzik Platformları</h2></div><div class="grid-wrap"><div class="tile" onclick="window.open('https://open.spotify.com','_blank')"><div class="tile-logo">SP</div><b>Spotify</b></div><div class="tile" onclick="window.open('https://music.youtube.com','_blank')"><div class="tile-logo">YM</div><b>YouTube Music</b></div></div></section>
+    <section class="page" id="page-phone"><div class="topbar"><h2>Telefon & Medya</h2></div><div class="grid-wrap"><div class="tile" onclick="speak('Bluetooth bağlantısı kontrol ediliyor.')"><div class="tile-logo">BT</div><b>Bluetooth Ses</b></div><div class="tile" onclick="speak('Son aramalar açılıyor.')"><div class="tile-logo">☎</div><b>Son Aramalar</b></div></div></section>
+    <section class="page" id="page-web"><div class="topbar"><input class="search-input" id="webInput" placeholder="Ara ya da adres yaz..."><button class="btn-pill accent" onclick="goWeb()">Git</button></div><div class="grid-wrap"><div class="tile" onclick="window.open('https://www.google.com','_blank')"><div class="tile-logo">G</div><b>Google</b></div><div class="tile" onclick="window.open('https://www.ntvspor.net','_blank')"><div class="tile-logo">S</div><b>NTV Spor</b></div></div></section>
+    <section class="page" id="page-maps"><div class="topbar"><input class="search-input" id="mapQuery" placeholder="Nereye gitmek istersin?"><button class="btn-pill accent" onclick="openMaps()">Rota Oluştur</button></div></section>
+
+    <section class="page" id="page-settings">
+      <h2>Ayarlar</h2>
+      <div class="settings-list">
+        <div class="set-card">
+          <div class="set-row"><div><b>Asistan Karşılama Metni</b><small>Asistan açıldığında söyleyeceği ifade</small></div></div>
+          <input class="search-input" id="greetInput" value="Merhaba Tanju" onchange="saveSettings()">
+          <div class="set-row"><div><b>Sesli Karşılama</b></div><label class="switch"><input type="checkbox" id="voiceGreet" checked onchange="saveSettings()"><span class="slider"></span></label></div>
+          <div class="set-row"><div><b>Sesli Cevap</b><small>Kapalıyken yalnız ekrana yazılır</small></div><label class="switch"><input type="checkbox" id="voiceReply" checked onchange="saveSettings()"><span class="slider"></span></label></div>
+        </div>
+        <div class="set-card">
+          <div class="set-row"><div><b>GPS Hız Ofseti</b></div><select class="btn-pill" id="speedOffset" onchange="saveSettings()"><option value="0">0 km/s</option><option value="-5">-5 km/s</option><option value="-10">-10 km/s</option></select></div>
+          <div class="set-row"><div><b>Tema Rengi</b></div><input type="color" id="accentPicker" value="#e89eb8" onchange="applyTheme(this.value)" style="border:none; background:none; width:44px; height:36px;"></div>
+        </div>
+        <div class="set-card">
+          <div class="set-row"><div><b>Yedekle / Geri Yükle</b></div><div style="display:flex; gap:8px;"><button class="btn-pill" onclick="exportBackup()">Dışa Aktar</button><button class="btn-pill accent" onclick="document.getElementById('importFile').click()">İçe Aktar</button><input type="file" id="importFile" accept=".json" hidden onchange="importBackup(event)"></div></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-bg" id="tvModal">
+    <div class="modal">
+      <h3>TV Listesi Ekle</h3>
+      <select class="btn-pill" id="tvSourceType"><option value="m3u">M3U URL</option><option value="xtream">Xtream Codes</option><option value="stalker">Stalker Portal</option></select>
+      <input class="search-input" id="tvNameInput" placeholder="Liste/Kanal Adı">
+      <input class="search-input" id="tvUrlInput" placeholder="URL / Portal Adresi">
+      <div style="display:flex; justify-content:flex-end; gap:8px;"><button class="btn-pill" onclick="closeTvModal()">Vazgeç</button><button class="btn-pill accent" onclick="addTvChannel()">Kaydet</button></div>
+    </div>
+  </div>
+
+  <div class="assistant-toast" id="assistantToast">
+    <div class="wave-dots"><i></i><i></i><i></i></div>
+    <div><div style="font-size:11px; color:var(--accent); font-weight:700;">ASİSTAN</div><div id="assistantText" style="font-size:14px;">Dinliyorum...</div></div>
+  </div>
+  <audio id="radioAudio" crossorigin="anonymous"></audio>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script>
+    const state = {
+      playing: false, stationIdx: 0, slideIdx: 0, speedOffset: 0,
+      greet: "Merhaba Tanju", voiceGreet: true, voiceReply: true, accent: "#e89eb8",
+      radios: [
+        { name: "PowerTürk", sub: "Pop", tag: "PT", url: "https://listen.powerapp.com.tr/powerturk/mpeg/icecast.audio" },
+        { name: "PowerTürk Rap", sub: "Rap", tag: "PR", url: "https://listen.powerapp.com.tr/powerturkrap/mpeg/icecast.audio" },
+        { name: "Damar Türk FM", sub: "Arabesk", tag: "DF", url: "https://live.radyotvonline.net/damarturkfm" },
+        { name: "Radyo Karadeniz", sub: "Karadeniz", tag: "RK", url: "https://moondigitaledge.radyotvonline.net/karadenizfm/playlist.m3u8" },
+        { name: "Türkü Radyo", sub: "Halk Müziği", tag: "TÜ", url: "https://live.radyotvonline.net/turkuradyo" }
+      ],
+      tvs: [
+        { name: "TRT 1", tag: "TRT", url: "https://tv-trt1.medya.trt.com.tr/master.m3u8" },
+        { name: "TRT Haber", tag: "TRH", url: "https://tv-trthaber.medya.trt.com.tr/master.m3u8" },
+        { name: "TRT Spor", tag: "TRS", url: "https://tv-trtspor1.medya.trt.com.tr/master.m3u8" }
+      ]
+    };
+
+    const audioEl = document.getElementById("radioAudio");
+    let hlsPlayer = null, recognition = null, isListening = false, toastTimer;
+
+    function loadSettings() {
+      const saved = localStorage.getItem("molaPlusState");
+      if (saved) Object.assign(state, JSON.parse(saved));
+      document.getElementById("greetInput").value = state.greet;
+      document.getElementById("voiceGreet").checked = state.voiceGreet;
+      document.getElementById("voiceReply").checked = state.voiceReply;
+      document.getElementById("speedOffset").value = state.speedOffset;
+      document.getElementById("accentPicker").value = state.accent;
+      applyTheme(state.accent);
+      document.getElementById("offsetLabel").textContent = "Ofset: " + state.speedOffset + " km/s";
+    }
+    function saveSettings() {
+      state.greet = document.getElementById("greetInput").value || "Merhaba Tanju";
+      state.voiceGreet = document.getElementById("voiceGreet").checked;
+      state.voiceReply = document.getElementById("voiceReply").checked;
+      state.speedOffset = parseInt(document.getElementById("speedOffset").value, 10) || 0;
+      document.getElementById("offsetLabel").textContent = "Ofset: " + state.speedOffset + " km/s";
+      localStorage.setItem("molaPlusState", JSON.stringify(state));
+    }
+    function applyTheme(hex) { state.accent = hex; document.documentElement.style.setProperty("--accent", hex); localStorage.setItem("molaPlusState", JSON.stringify(state)); }
+    document.querySelectorAll(".nav-btn[data-page]").forEach(btn => btn.addEventListener("click", () => switchPage(btn.dataset.page)));
+    function switchPage(page) {
+      document.querySelectorAll(".nav-btn[data-page]").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+      document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === "page-" + page));
+    }
+    function renderRadios() {
+      const q = (document.getElementById("radioSearch").value || "").toLowerCase();
+      const grid = document.getElementById("radioGrid"); grid.innerHTML = "";
+      state.radios.forEach((r, i) => {
+        if (q && !r.name.toLowerCase().includes(q)) return;
+        const el = document.createElement("div"); el.className = "tile" + (i === state.stationIdx ? " active" : "");
+        el.innerHTML = `<div class="tile-logo">${r.tag}</div><b>${r.name}</b><small style="color:var(--muted)">${r.sub}</small>`;
+        el.onclick = () => playRadio(i); grid.appendChild(el);
+      });
+    }
+    function playRadio(index) {
+      state.stationIdx = index;
+      const r = state.radios[index]; if (!r) return;
+      if (r.url) {
+        audioEl.src = r.url;
+        audioEl.play().then(() => { state.playing = true; updatePlayer(); }).catch(() => { state.playing = false; updatePlayer(); speak(r.name + " şu an açılamadı."); });
+      }
+      updatePlayer(); renderRadios();
+    }
+    function updatePlayer() {
+      const r = state.radios[state.stationIdx];
+      document.getElementById("nowTitle").textContent = r.name;
+      document.getElementById("nowSub").textContent = r.sub;
+      document.getElementById("playBtn").textContent = state.playing ? "⏸" : "▶";
+    }
+    function togglePlay() { if (state.playing) { audioEl.pause(); state.playing = false; updatePlayer(); } else { playRadio(state.stationIdx); } }
+    function prevStation() { playRadio((state.stationIdx - 1 + state.radios.length) % state.radios.length); }
+    function nextStation() { playRadio((state.stationIdx + 1) % state.radios.length); }
+    function renderTV() {
+      const q = (document.getElementById("tvSearch").value || "").toLowerCase();
+      const grid = document.getElementById("tvGrid"); grid.innerHTML = "";
+      state.tvs.forEach(c => {
+        if (q && !c.name.toLowerCase().includes(q)) return;
+        const el = document.createElement("div"); el.className = "tile";
+        el.innerHTML = `<div class="tile-logo">${c.tag}</div><b>${c.name}</b>`;
+        el.onclick = () => playTV(c); grid.appendChild(el);
+      });
+    }
+    function playTV(channel) {
+      let box = document.getElementById("tvPlayerBox");
+      if (!box) {
+        box = document.createElement("div"); box.id = "tvPlayerBox";
+        box.style.cssText = "background:#000; border-radius:18px; overflow:hidden; margin-bottom:12px; position:relative;";
+        box.innerHTML = `<video id="tvVideo" controls autoplay playsinline style="width:100%; max-height:240px; display:block;"></video><button onclick="stopTV()" style="position:absolute;top:8px;right:8px;background:rgba(0,0,0,0.7);color:#fff;border:none;border-radius:10px;padding:6px 10px;cursor:pointer;">Kapat ✕</button>`;
+        const tvPage = document.getElementById("page-tv"); tvPage.insertBefore(box, tvPage.children[1]);
+      }
+      const video = document.getElementById("tvVideo");
+      audioEl.pause(); state.playing = false; updatePlayer();
+      if (hlsPlayer) { hlsPlayer.destroy(); hlsPlayer = null; }
+      if (channel.url && channel.url.includes(".m3u8") && window.Hls && Hls.isSupported()) {
+        hlsPlayer = new Hls(); hlsPlayer.loadSource(channel.url); hlsPlayer.attachMedia(video);
+      } else if (channel.url) { video.src = channel.url; video.play(); }
+      speak(channel.name + " açılıyor.");
+    }
+    function stopTV() { const box = document.getElementById("tvPlayerBox"); if (hlsPlayer) { hlsPlayer.destroy(); hlsPlayer = null; } if (box) box.remove(); }
+    function openTvModal() { document.getElementById("tvModal").classList.add("open"); }
+    function closeTvModal() { document.getElementById("tvModal").classList.remove("open"); }
+    function addTvChannel() {
+      const name = document.getElementById("tvNameInput").value.trim(), url = document.getElementById("tvUrlInput").value.trim();
+      if (!name) return;
+      state.tvs.push({ name, tag: name.slice(0,3).toUpperCase(), url });
+      saveSettings(); renderTV(); closeTvModal();
+      document.getElementById("tvNameInput").value = ""; document.getElementById("tvUrlInput").value = "";
+    }
+    function moveSlide(dir) { goSlide((state.slideIdx + dir + 3) % 3); }
+    function goSlide(i) {
+      state.slideIdx = i; document.getElementById("slides").style.transform = `translateX(-${i * 100}%)`;
+      document.querySelectorAll("#slideDots .dot").forEach((d, idx) => d.classList.toggle("active", idx === i));
+    }
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("clockVal").textContent = now.toTimeString().slice(0,5);
+      document.getElementById("dateVal").textContent = now.toLocaleDateString("tr-TR", { weekday:"long", day:"numeric", month:"long" });
+    }
+    if (navigator.geolocation) {
+      navigator.geolocation.watchPosition(pos => {
+        document.getElementById("speedVal").textContent = pos.coords.speed ? Math.max(0, Math.round(pos.coords.speed * 3.6 + state.speedOffset)) : 0;
+      });
+    }
+    function goWeb() {
+      const v = document.getElementById("webInput").value.trim(); if (!v) return;
+      window.open(v.startsWith("http") ? v : "https://www.google.com/search?q=" + encodeURIComponent(v), "_blank");
+    }
+    function openMaps() {
+      window.open("https://www.google.com/maps/search/" + encodeURIComponent(document.getElementById("mapQuery").value.trim() || "Gölcük"), "_blank");
+    }
+    function exportBackup() {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }));
+      a.download = "mola_plus_yedek.json"; a.click();
+    }
+    function importBackup(e) {
+      const file = e.target.files[0]; if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => { Object.assign(state, JSON.parse(reader.result)); saveSettings(); loadSettings(); renderRadios(); renderTV(); speak("Yedek yüklendi."); };
+      reader.readAsText(file);
+    }
+    function speak(msg, onEndCallback) {
+      const toast = document.getElementById("assistantToast");
+      document.getElementById("assistantText").textContent = msg;
+      toast.classList.add("show"); clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove("show"), 4500);
+      if (state.voiceReply && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(msg); u.lang = "tr-TR";
+        if (onEndCallback) u.onend = onEndCallback;
+        window.speechSynthesis.speak(u);
+      } else if (onEndCallback) setTimeout(onEndCallback, 600);
+    }
+    function startListening() {
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) { speak("Bu cihaz sesli dinlemeyi desteklemiyor."); return; }
+      if (recognition && isListening) { recognition.stop(); return; }
+      recognition = new SpeechRec(); recognition.lang = "tr-TR"; recognition.interimResults = false;
+      const btn = document.getElementById("micBtn");
+      recognition.onstart = () => { isListening = true; btn.classList.add("listening"); document.getElementById("assistantText").textContent = "Seni dinliyorum..."; document.getElementById("assistantToast").classList.add("show"); };
+      recognition.onresult = (e) => handleVoiceCommand(e.results[0][0].transcript.toLowerCase().trim());
+      recognition.onerror = () => { isListening = false; btn.classList.remove("listening"); speak("Seni duyamadım, tekrar dener misin?"); };
+      recognition.onend = () => { isListening = false; btn.classList.remove("listening"); };
+      recognition.start();
+    }
+    function handleVoiceCommand(cmd) {
+      const matchedRadio = state.radios.findIndex(r => cmd.includes(r.name.toLowerCase().split(" ")[0]));
+      if (matchedRadio !== -1 && (cmd.includes("aç") || cmd.includes("çal") || cmd.includes("radyo"))) { switchPage("home"); playRadio(matchedRadio); speak(state.radios[matchedRadio].name + " açılıyor."); return; }
+      if (cmd.includes("radyo")) { switchPage("radio"); speak("Radyolar açıldı."); return; }
+      if (cmd.includes("durdur") || cmd.includes("kapat") || cmd.includes("sus")) { audioEl.pause(); stopTV(); state.playing = false; updatePlayer(); speak("Tamam, durdurdum."); return; }
+      if (cmd.includes("sonraki")) { nextStation(); speak("Sonraki istasyona geçildi."); return; }
+      if (cmd.includes("önceki")) { prevStation(); speak("Önceki istasyona geçildi."); return; }
+      if (cmd.includes("tv") || cmd.includes("televizyon")) { switchPage("tv"); speak("Televizyon bölümü açıldı."); return; }
+      if (cmd.includes("youtube")) { switchPage("youtube"); speak("YouTube açıldı."); return; }
+      if (cmd.includes("müzik") || cmd.includes("spotify")) { switchPage("music"); speak("Müzik bölümü açıldı."); return; }
+      if (cmd.includes("harita") || cmd.includes("rota")) { switchPage("maps"); speak("Haritalar açıldı."); return; }
+      if (cmd.includes("ayar")) { switchPage("settings"); speak("Ayarlar açıldı."); return; }
+      if (cmd.includes("ana sayfa")) { switchPage("home"); speak("Ana sayfaya dönüldü."); return; }
+      if (cmd.includes("saat")) { speak("Saat " + new Date().toTimeString().slice(0,5)); return; }
+      speak("Anladım: " + cmd);
+    }
+    document.getElementById("micBtn").addEventListener("click", () => {
+      if (state.voiceGreet) speak(state.greet + ", nasıl yardımcı olabilirim?", () => startListening());
+      else startListening();
+    });
+    loadSettings(); renderRadios(); renderTV(); updatePlayer(); updateClock(); setInterval(updateClock, 10000);
+  </script>
+</body>
+</html>
